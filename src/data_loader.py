@@ -3,7 +3,7 @@ import networkx as nx
 
 def load_enron(ensure_undirected=True):
     G = nx.read_edgelist(
-        'datasets/email-Enron-undirected.edgelist',
+        'datasets/naive_anonymized_enron_email_graph.edgelist',
         nodetype=int,
         create_using=nx.Graph()
     )
