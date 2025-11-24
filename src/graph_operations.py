@@ -1,11 +1,12 @@
 import random
 import numpy as np
-from src.link_prediction import PreferentialAttachmentScore
+from src.link_prediction import AdamicAdarScore 
+from src.anonymity_measures import get_d_neighborhood
 
 
 def lp_deletion(G, anonymizer, budget, scorer=None):
     if scorer is None:
-        scorer = PreferentialAttachmentScore()
+        scorer = AdamicAdarScore()
     edge_scores = []
     
     for u, v in G.edges():
@@ -14,16 +15,16 @@ def lp_deletion(G, anonymizer, budget, scorer=None):
 
     edge_scores.sort()
     
-    edges_removed = 0
+    num_deleted = 0
     deleted_edges = []
     
     for score, u, v in edge_scores:
-        if edges_removed >= budget:
+        if num_deleted >= budget:
             break
         if G.has_edge(u, v):
             G.remove_edge(u, v)
             deleted_edges.append((u, v))
-            edges_removed += 1
+            num_deleted += 1
     
     anonymizer.G = G
     anonymizer.anonymity_levels = anonymizer._compute_anonymity()
@@ -32,17 +33,16 @@ def lp_deletion(G, anonymizer, budget, scorer=None):
         if level < anonymizer.k
     )
     
-    return edges_removed, deleted_edges
+    anonymizer.edges_removed.extend(deleted_edges)
+    
+    return num_deleted
 
 
 def lp_addition(G, anonymizer, budget, max_candidates=100000, scorer=None):
     if scorer is None:
-        scorer = PreferentialAttachmentScore()
-    
-    initial_unique_count = len(anonymizer.unique_nodes)
+        scorer = AdamicAdarScore()
     
     nodes = list(G.nodes())
-    n = len(nodes)
     non_edge_scores = []
     
     sampled = 0
@@ -61,20 +61,18 @@ def lp_addition(G, anonymizer, budget, max_candidates=100000, scorer=None):
     
     non_edge_scores.sort(reverse=True)
     
-    edges_added = 0
-    edges_rejected = 0
+    num_added = 0
     added_edges = []
     
-    # Limit candidates to process based on budget (no need to check way more than needed)
     candidates_to_check = min(len(non_edge_scores), budget * 5)
     
     for idx, (score, u, v) in enumerate(non_edge_scores[:candidates_to_check]):
-        if edges_added >= budget:
+        if num_added >= budget:
             break
         
         G.add_edge(u, v)
         added_edges.append((u, v))
-        edges_added += 1
+        num_added += 1
     
     anonymizer.G = G
     anonymizer.anonymity_levels = anonymizer._compute_anonymity()
@@ -83,17 +81,17 @@ def lp_addition(G, anonymizer, budget, max_candidates=100000, scorer=None):
         if level < anonymizer.k
     )
     
-    return edges_added
+    anonymizer.edges_added.extend(added_edges)
+    
+    return num_added
 
 
-def random_sampling_perturbation(G, anonymizer, budget, split=0.5):
-    initial_degrees = dict(G.degree())
+def random_perturbation(G, anonymizer, budget):
+    deletion_budget = budget
+    insertion_budget = budget
     
-    deletion_budget = int(budget * split)
-    insertion_budget = budget - deletion_budget
-    
-    edges_deleted = 0
-    edges_added = 0
+    num_deleted = 0
+    num_added = 0
     deleted_edges = []
     added_edges = []
     
@@ -101,25 +99,19 @@ def random_sampling_perturbation(G, anonymizer, budget, split=0.5):
     random.shuffle(edges_list)
     
     for u, v in edges_list:
-        if edges_deleted >= deletion_budget:
+        if num_deleted >= deletion_budget:
             break
-        
-        current_deg_u = G.degree(u)
-        current_deg_v = G.degree(v)
-        
-        degree_change_u = abs(current_deg_u - 1 - initial_degrees[u])
-        degree_change_v = abs(current_deg_v - 1 - initial_degrees[v])
         
         if G.has_edge(u, v):
             G.remove_edge(u, v)
             deleted_edges.append((u, v))
-            edges_deleted += 1
+            num_deleted += 1
     
     nodes = list(G.nodes())
     max_attempts = insertion_budget * 100 
     attempts = 0
     
-    while edges_added < insertion_budget and attempts < max_attempts:
+    while num_added < insertion_budget and attempts < max_attempts:
         attempts += 1
         
         u = random.choice(nodes)
@@ -128,7 +120,7 @@ def random_sampling_perturbation(G, anonymizer, budget, split=0.5):
         if u != v and not G.has_edge(u, v):
             G.add_edge(u, v)
             added_edges.append((u, v))
-            edges_added += 1
+            num_added += 1
     
     anonymizer.G = G
     anonymizer.anonymity_levels = anonymizer._compute_anonymity()
@@ -137,11 +129,77 @@ def random_sampling_perturbation(G, anonymizer, budget, split=0.5):
         if level < anonymizer.k
     )
     
+    anonymizer.edges_removed.extend(deleted_edges)
+    anonymizer.edges_added.extend(added_edges)
+    
     return {
-        'edges_deleted': edges_deleted,
-        'edges_added': edges_added,
-        'total_perturbations': edges_deleted + edges_added,
-        'deleted_edges': deleted_edges,
-        'added_edges': added_edges
+        'edges_deleted': num_deleted,
+        'edges_added': num_added,
+        'total_perturbations': num_deleted + num_added
     }
 
+
+def targeted_delete_repair(G, anonymizer, budget, scorer=None):
+    import networkx as nx
+    
+    if scorer is None:
+        scorer = AdamicAdarScore()
+    
+    num_deleted = lp_deletion(G, anonymizer, budget, scorer=scorer)
+
+    repair_candidates = []
+    for node, anonymity_level in anonymizer.anonymity_levels.items():
+        if anonymity_level < anonymizer.k:
+            priority = anonymizer.k - anonymity_level
+            repair_candidates.append((priority, node))
+    
+    repair_candidates.sort(reverse=True)
+
+    repair_edge_candidates = []
+    
+    for priority, node in repair_candidates:
+        one_hop = set(G.neighbors(node))
+        two_hop = set()
+        for neighbor in one_hop:
+            two_hop.update(G.neighbors(neighbor))
+        
+        two_hop_only = two_hop - one_hop - {node}
+        
+        node_candidates = []
+        for neighbor in two_hop_only:
+            if not G.has_edge(node, neighbor):
+                lp_score = scorer.score(G, node, neighbor)
+                node_candidates.append((lp_score, node, neighbor))
+        
+        node_candidates.sort(reverse=True)
+        repair_edge_candidates.extend(node_candidates)
+    
+    repair_edge_candidates.sort(reverse=True)
+
+    repair_budget = int(budget)
+    num_added = 0
+    added_edges = []
+    
+    for score, u, v in repair_edge_candidates:
+        if num_added >= repair_budget:
+            break
+        
+        if not G.has_edge(u, v) and u != v:
+            G.add_edge(u, v)
+            added_edges.append((u, v))
+            num_added += 1
+    
+    anonymizer.G = G
+    anonymizer.anonymity_levels = anonymizer._compute_anonymity()
+    anonymizer.unique_nodes = set(
+        node for node, level in anonymizer.anonymity_levels.items() 
+        if level < anonymizer.k
+    )
+    
+    anonymizer.edges_added.extend(added_edges)
+    
+    return {
+        'edges_deleted': num_deleted,
+        'edges_added': num_added,
+        'total_perturbations': num_deleted + num_added
+    }
