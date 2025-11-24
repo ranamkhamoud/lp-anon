@@ -33,12 +33,6 @@ ENV/
 *.swo
 *~
 
-# Results and outputs
-results_*.csv
-*_20*.csv
-*.txt
-!requirements.txt
-*.log
 
 # OS
 .DS_Store
@@ -51,3 +45,7 @@ Thumbs.db
 # Data (optional - uncomment if you don't want to track datasets)
 # datasets/*.edgelist
 # datasets/*.txt
+
+enron results/
+hepth results/
+results_all/

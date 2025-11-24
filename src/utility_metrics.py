@@ -1,4 +1,5 @@
 import networkx as nx
+import random
 
 
 def compute_utility_metrics(G):
@@ -28,17 +29,46 @@ def compute_utility_metrics(G):
             lcc_frac = lcc_size / num_nodes
         
         if lcc_size > 0:
-            # try:
-            #     diameter = nx.diameter(target_graph)
-            # except:
+            try:
+                # Approximate diameter 
+                diameter = nx.approximation.diameter(target_graph)
+            except:
                 diameter = -1
-                avg_distance = -1
-
             
-            # try:
-            #     avg_distance = nx.average_shortest_path_length(target_graph)
-            # except:
-            #     avg_distance = -1
+            try:
+                # Approximate average distance by sampling node pairs
+                nodes_list = list(target_graph.nodes())
+                n = len(nodes_list)
+                max_pairs = n * (n - 1) // 2
+                sample_size = min(1000, max(100, int(0.1 * max_pairs)))
+                
+                if n > 1:
+                    total_distance = 0
+                    count = 0
+                    sampled_pairs = set()
+                    
+                    while count < sample_size and len(sampled_pairs) < max_pairs:
+                        node1 = random.choice(nodes_list)
+                        node2 = random.choice(nodes_list)
+                        if node1 != node2:
+                            pair = tuple(sorted([node1, node2]))
+                            if pair not in sampled_pairs:
+                                sampled_pairs.add(pair)
+                                try:
+                                    path_length = nx.shortest_path_length(target_graph, node1, node2)
+                                    total_distance += path_length
+                                    count += 1
+                                except nx.NetworkXNoPath:
+                                    pass
+                    
+                    if count > 0:
+                        avg_distance = total_distance / count
+                    else:
+                        avg_distance = -1
+                else:
+                    avg_distance = 0
+            except:
+                avg_distance = -1
         else:
             diameter = -1
             avg_distance = -1

@@ -2,7 +2,7 @@ import networkx as nx
 import numpy as np
 
 from .anonymity_measures import dk_anonymity, vrq_measure, get_unique_nodes
-from .link_prediction import PreferentialAttachmentScore
+from .link_prediction import AdamicAdarScore
 
 
 class Anonymizer:
@@ -14,7 +14,7 @@ class Anonymizer:
         self.k = k
         
         if scorer is None:
-            self.scorer = PreferentialAttachmentScore()
+            self.scorer = AdamicAdarScore()
         else:
             self.scorer = scorer
         
