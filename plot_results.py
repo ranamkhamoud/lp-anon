@@ -112,34 +112,6 @@ def plot_dataset_results(dataset_name, dataset_data, output_dir):
         ax.set_xlim(0, 0.55)
         y_min, y_max = 0, 1
         ax.set_ylim(y_min, y_max)
-
-        if title == "Random":
-            fig_random = plt.figure()
-            ax_random = fig_random.add_subplot(111)
-
-            # Copy the lines from the original axis
-            for line in ax.lines:
-                ax_random.plot(
-                    line.get_xdata(),
-                    line.get_ydata(),
-                    label=line.get_label(),
-                    color=line.get_color(),
-                    marker=line.get_marker(),
-                    linewidth=line.get_linewidth(),
-                )
-
-            ax_random.set_xlabel(ax.get_xlabel())
-            ax_random.set_ylabel(ax.get_ylabel())
-            ax_random.set_title("Random Perturbation", fontsize=14, fontweight='bold')
-            ax_random.legend()
-            ax_random.grid(True, alpha=0.3, linestyle='--')
-            ax_random.set_xlim(ax.get_xlim())
-            ax_random.set_ylim(ax.get_ylim())
-
-            fig_random.tight_layout()
-            fig_random.savefig("random_plot.png", dpi=300)
-            plt.close(fig_random)
-
     
     clean_name = dataset_name.replace('_', ' ').replace('naive anonymized', '').strip()
     clean_name = clean_name.replace('ca-', '').replace('email', '').strip()
