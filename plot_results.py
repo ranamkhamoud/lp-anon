@@ -6,8 +6,10 @@ import sys
 import glob
 from collections import defaultdict
 
+
 def load_all_results(results_dir):
     results_dir = Path(results_dir)
+    
     data = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     csv_files = list(results_dir.glob("*.csv"))
     print(f"Found {len(csv_files)} result files")
@@ -15,14 +17,14 @@ def load_all_results(results_dir):
     for csv_file in csv_files:
         filename = csv_file.stem
         
+
         parts = filename.split('_')
         
         if len(parts) < 3:
             continue
         
-        method = parts[0]  
-        measure = parts[1]  
-        
+        method = parts[0]   # deletion, addition, random, targeted
+        measure = parts[1]  # vrq or dk
 
         dataset_start_idx = None
         for i, part in enumerate(parts):
@@ -48,11 +50,13 @@ def load_all_results(results_dir):
     
     return data
 
+
 def calculate_metrics(df):
     df = df.copy()
     df['total_nodes'] = (2 * df['num_edges']) / df['avg_degree']
     df['unique_node_fraction'] = df['final_unique'] / df['total_nodes']
     return df
+
 
 def plot_dataset_results(dataset_name, dataset_data, output_dir):
     fig, axes = plt.subplots(2, 2, figsize=(14, 10))
@@ -87,7 +91,6 @@ def plot_dataset_results(dataset_name, dataset_data, output_dir):
         
         method_data = dataset_data[method]
         
-        # Plot each measure
         for measure_key, measure_name in measure_map.items():
             if measure_key in method_data:
                 df = method_data[measure_key]
@@ -110,8 +113,7 @@ def plot_dataset_results(dataset_name, dataset_data, output_dir):
         ax.legend(loc='best', fontsize=10, framealpha=0.9)
         ax.grid(True, alpha=0.3, linestyle='--')
         ax.set_xlim(0, 0.55)
-        y_min, y_max = 0, 1
-        ax.set_ylim(y_min, y_max)
+        ax.set_ylim(0, 1.5)
     
     clean_name = dataset_name.replace('_', ' ').replace('naive anonymized', '').strip()
     clean_name = clean_name.replace('ca-', '').replace('email', '').strip()
@@ -125,6 +127,7 @@ def plot_dataset_results(dataset_name, dataset_data, output_dir):
     print(f"  Saved: {output_path.name}")
     
     plt.close()
+
 
 def main():
     if len(sys.argv) > 1:
@@ -140,16 +143,15 @@ def main():
     all_data = load_all_results(results_dir)
     
     if not all_data:
-        print("Error")
+        print("Error: No data found")
         return
     
     for dataset_name in all_data.keys():
         print(f"  - {dataset_name}")
     
     for dataset_name, dataset_data in all_data.items():
-        
         plot_dataset_results(dataset_name, dataset_data, results_dir)
+
 
 if __name__ == "__main__":
     main()
-

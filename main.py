@@ -1,4 +1,3 @@
-
 import argparse
 import time
 from datetime import datetime
@@ -6,8 +5,7 @@ import numpy as np
 
 from src.data_loader import load_graph
 from src.anonymizer import Anonymizer
-from src.link_prediction import (
-    AdamicAdarScore,)
+from src.link_prediction import AdamicAdarScore
 from src.graph_operations import (
     lp_deletion,
     lp_addition,
@@ -17,8 +15,7 @@ from src.graph_operations import (
 from src.utility_metrics import compute_utility_metrics, compute_anonymity_distribution
 
 
-def run_deletion_experiment(G, measure, budgets, k=2, d=1, scorer=None):
-
+def run_deletion_experiment(G, measure, budgets, k=2, d=1, scorer=None):    
     if scorer is None:
         scorer = AdamicAdarScore()
     
@@ -31,11 +28,13 @@ def run_deletion_experiment(G, measure, budgets, k=2, d=1, scorer=None):
     
     results = []
     
+    # try each budget level
     for idx, budget_frac in enumerate(budgets, 1):
         print(f"Budget {idx}/{len(budgets)}: {budget_frac*100:.0f}%")
         G_work = G.copy()
         original_edges = G.number_of_edges()
         
+        # measure initial state
         initial_utility = compute_utility_metrics(G_work)
         
         start_time = time.time()
@@ -50,16 +49,19 @@ def run_deletion_experiment(G, measure, budgets, k=2, d=1, scorer=None):
         
         initial_dist = compute_anonymity_distribution(anonymizer.anonymity_levels, k)
         
+        # delete edges
         print(f"  Deleting edges...")
         budget = int(budget_frac * original_edges)
         start_time = time.time()
         edges_removed = lp_deletion(G_work, anonymizer, budget, scorer=scorer)
         deletion_time = time.time() - start_time
         
+        # measure final state
         print(f"  Computing metrics...")
         final_utility = compute_utility_metrics(G_work)
         final_dist = compute_anonymity_distribution(anonymizer.anonymity_levels, k)
         
+        # calculate how much we improved anonymity
         unique_reduction = initial_dist['unique_nodes'] - final_dist['unique_nodes']
         
         if initial_dist['unique_nodes'] > 0:
@@ -67,6 +69,7 @@ def run_deletion_experiment(G, measure, budgets, k=2, d=1, scorer=None):
         else:
             anonymization_rate = 0
         
+        # store results
         results.append({
             'measure': measure_name,
             'budget_fraction': budget_frac,
@@ -90,8 +93,7 @@ def run_deletion_experiment(G, measure, budgets, k=2, d=1, scorer=None):
     return results
 
 
-def run_addition_experiment(G, measure, budgets, k=2, d=1, scorer=None):
-
+def run_addition_experiment(G, measure, budgets, k=2, d=1, scorer=None):    
     if scorer is None:
         scorer = AdamicAdarScore()
     
@@ -123,6 +125,7 @@ def run_addition_experiment(G, measure, budgets, k=2, d=1, scorer=None):
         
         initial_dist = compute_anonymity_distribution(anonymizer.anonymity_levels, k)
         
+        # add edges
         print(f"  Adding edges...")
         budget = int(budget_frac * original_edges)
         start_time = time.time()
@@ -164,7 +167,8 @@ def run_addition_experiment(G, measure, budgets, k=2, d=1, scorer=None):
 
 
 def run_random_sampling_experiment(G, measure, budgets, k=2, d=1):
-
+    # baseline: randomly delete and add edges (no link prediction)
+    
     if measure == 'vrq':
         measure_name = 'VRQ'
     else:
@@ -193,6 +197,7 @@ def run_random_sampling_experiment(G, measure, budgets, k=2, d=1):
         
         initial_dist = compute_anonymity_distribution(anonymizer.anonymity_levels, k)
         
+        # random perturbation (both delete and add)
         print(f"  Perturbing edges...")
         budget = int(budget_frac * original_edges)
         start_time = time.time()
@@ -236,7 +241,8 @@ def run_random_sampling_experiment(G, measure, budgets, k=2, d=1):
 
 
 def run_targeted_experiment(G, measure, budgets, k=2, d=1, scorer=None):
-
+    # delete edges then repair vulnerable nodes by adding edges
+    
     if scorer is None:
         scorer = AdamicAdarScore()
     
@@ -268,6 +274,7 @@ def run_targeted_experiment(G, measure, budgets, k=2, d=1, scorer=None):
         
         initial_dist = compute_anonymity_distribution(anonymizer.anonymity_levels, k)
         
+        # targeted delete then repair
         print(f"  Applying targeted delete-repair...")
         budget = int(budget_frac * original_edges)
         start_time = time.time()
@@ -314,11 +321,13 @@ def run_targeted_experiment(G, measure, budgets, k=2, d=1, scorer=None):
 
 
 def save_results(results, method, measure, dataset_name, lp_method, k, d, output_dir='results'):
+    # save experiment results to CSV file
     import os
     
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
     
+    # create filename with all parameters
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = f"{method}_{measure}_lp{lp_method}_k{k}_d{d}_{dataset_name}_{timestamp}.csv"
     filepath = os.path.join(output_dir, filename)
@@ -327,6 +336,7 @@ def save_results(results, method, measure, dataset_name, lp_method, k, d, output
         print("No results to save")
         return
     
+    # write CSV manually (no pandas needed)
     with open(filepath, 'w') as f:
         keys = results[0].keys()
         f.write(','.join(keys) + '\n')
@@ -339,6 +349,7 @@ def save_results(results, method, measure, dataset_name, lp_method, k, d, output
 
 
 def main():
+    # parse command line arguments
     parser = argparse.ArgumentParser(
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -409,12 +420,14 @@ def main():
     )
     args = parser.parse_args()
     
+    # convert nodetype string to actual type
     nodetype = int if args.nodetype == 'int' else str
     
     import os
     dataset_basename = os.path.basename(args.dataset)
     dataset_name = os.path.splitext(dataset_basename)[0]
     
+    # load the graph
     print(f"Loading graph from {args.dataset}...")
     try:
         G = load_graph(args.dataset, nodetype=nodetype, delimiter=args.delimiter)
@@ -423,6 +436,7 @@ def main():
         print(f"Error loading dataset: {e}")
         return
     
+    # print original graph stats
     print("Computing original graph metrics...")
     original_metrics = compute_utility_metrics(G)
     print(f"  Nodes: {original_metrics['num_nodes']}")
@@ -433,9 +447,11 @@ def main():
     print(f"  Diameter: {original_metrics['diameter']}")
     print(f"  Avg Distance: {original_metrics['avg_distance']:.4f}")
     
+    # set up link prediction scorer
     if args.lp_method == 'aa':
         scorer = AdamicAdarScore()
 
+    # run the selected experiment
     if args.method == 'deletion':
         results = run_deletion_experiment(G, args.measure, args.budget, args.k, args.d, scorer)
         save_results(results, args.method, args.measure, dataset_name, args.lp_method, args.k, args.d, args.output_dir)
@@ -456,7 +472,7 @@ def main():
         )
         save_results(results, args.method, args.measure, dataset_name, args.lp_method, args.k, args.d, args.output_dir)
     
-    print("Done !!! AAAA")
+    print("Done!")
 
 
 if __name__ == '__main__':
