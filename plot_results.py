@@ -1,23 +1,27 @@
 import pandas as pd
 import matplotlib.pyplot as plt
-import numpy as np
 from pathlib import Path
 import sys
-import glob
 from collections import defaultdict
+
+plt.style.use('seaborn-v0_8-whitegrid')
+plt.rcParams['axes.spines.top'] = False
+plt.rcParams['axes.spines.right'] = False
+plt.rcParams['figure.facecolor'] = 'white'
+plt.rcParams['axes.facecolor'] = 'white'
+plt.rcParams['axes.edgecolor'] = '#333333'
+plt.rcParams['axes.linewidth'] = 1.2
+plt.rcParams['grid.alpha'] = 0.4
 
 
 def load_all_results(results_dir):
     results_dir = Path(results_dir)
-    
     data = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     csv_files = list(results_dir.glob("*.csv"))
-    print(f"Found {len(csv_files)} result files")
+    print(f"found {len(csv_files)} result files")
     
     for csv_file in csv_files:
         filename = csv_file.stem
-        
-
         parts = filename.split('_')
         
         if len(parts) < 3:
@@ -37,7 +41,6 @@ def load_all_results(results_dir):
         
         dataset_parts = parts[dataset_start_idx:-1]
         dataset_name = '_'.join(dataset_parts)
-        
         dataset_name = dataset_name.replace('_edges', '').replace('_graph', '')
         
         try:
@@ -45,7 +48,7 @@ def load_all_results(results_dir):
             df['method_name'] = method
             data[dataset_name][method][measure] = df
         except Exception as e:
-            print(f"Error loading {csv_file.name}: {e}")
+            print(f"error loading {csv_file.name}: {e}")
             continue
     
     return data
@@ -58,74 +61,176 @@ def calculate_metrics(df):
     return df
 
 
+METHODS = ['deletion', 'addition', 'random', 'targeted']
+METHOD_LABELS = {
+    'deletion': 'LP Deletion',
+    'addition': 'LP Addition', 
+    'random': 'Random',
+    'targeted': 'Targeted'
+}
+COLORS = {
+    'deletion': '#E63946',    
+    'addition': '#457B9D',    
+    'random': '#2A9D8F',      
+    'targeted': '#9B5DE5'     
+}
+MEASURE_LINESTYLES = {
+    'vrq': '-',   
+    'dk': '--'    
+}
+
+
 def plot_dataset_results(dataset_name, dataset_data, output_dir):
-    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
-    axes = axes.flatten()
+    fig, ax = plt.subplots(1, 1, figsize=(10, 6))
     
-    methods = ['deletion', 'addition', 'random', 'targeted']
-    titles = ['Deletion', 'Addition', 'Random', 'Deletion + Repair']
+    for method in METHODS:
+        for measure in ['vrq', 'dk']:
+            if method not in dataset_data or measure not in dataset_data[method]:
+                continue
+            
+            df = calculate_metrics(dataset_data[method][measure])
+            df = df.sort_values('budget_fraction')
+            
+            if len(df) > 0:
+                ax.plot(df['budget_fraction'] * 100, 
+                       df['unique_node_fraction'] * 100,
+                       linewidth=2.5,
+                       linestyle=MEASURE_LINESTYLES[measure],
+                       color=COLORS[method],
+                       alpha=0.9)
     
-    colors = {
-        'VRQ': '#2E86AB',           
-        'd-k-anonymity': '#A23B72'  
-    }
+    ax.set_xlabel('Budget (%)', fontsize=12, fontweight='semibold', color='#333')
+    ax.set_ylabel('Unique Nodes (%)', fontsize=12, fontweight='semibold', color='#333')
+    ax.set_xlim(0, 105)
+    ax.set_ylim(0, 105)
+    ax.set_yticks([0, 20, 40, 60, 80, 100])
+    ax.tick_params(axis='both', labelsize=10, colors='#333')
     
-    markers = {
-        'VRQ': 'o',
-        'd-k-anonymity': 's'
-    }
+    yticks = ax.get_yticks()
+    yticklabels = ['' if t == 0 else f'{int(t)}' for t in yticks]
+    ax.set_yticks(yticks)
+    ax.set_yticklabels(yticklabels)
     
-    measure_map = {
-        'vrq': 'VRQ',
-        'dk': 'd-k-anonymity'
-    }
+    handles, labels = [], []
+    for method in METHODS:
+        if method in dataset_data:
+            handles.append(plt.Line2D([0], [0], color=COLORS[method], linewidth=2.5))
+            labels.append(METHOD_LABELS[method])
     
-    for idx, (method, title) in enumerate(zip(methods, titles)):
-        ax = axes[idx]
-        
-        if method not in dataset_data:
-            ax.text(0.5, 0.5, f'No data for {title}', 
-                   ha='center', va='center', transform=ax.transAxes)
-            ax.set_title(title, fontsize=14, fontweight='bold')
-            continue
-        
-        method_data = dataset_data[method]
-        
-        for measure_key, measure_name in measure_map.items():
-            if measure_key in method_data:
-                df = method_data[measure_key]
-                df = calculate_metrics(df)
-                df = df.sort_values('budget_fraction')
-                
-                if len(df) > 0:
-                    ax.plot(df['budget_fraction'], 
-                           df['unique_node_fraction'],
-                           marker=markers[measure_name],
-                           markersize=8,
-                           linewidth=2,
-                           label=measure_name,
-                           color=colors[measure_name],
-                           alpha=0.8)
-        
-        ax.set_xlabel('Budget Fraction', fontsize=11, fontweight='bold')
-        ax.set_ylabel('Fraction of Unique Nodes', fontsize=11, fontweight='bold')
-        ax.set_title(title, fontsize=14, fontweight='bold', pad=10)
-        ax.legend(loc='best', fontsize=10, framealpha=0.9)
-        ax.grid(True, alpha=0.3, linestyle='--')
-        ax.set_xlim(0, 0.55)
-        ax.set_ylim(0, 1.5)
+    handles.append(plt.Line2D([0], [0], color='#666', linewidth=2, linestyle='-'))
+    labels.append('VRQ')
+    handles.append(plt.Line2D([0], [0], color='#666', linewidth=2, linestyle='--'))
+    labels.append('d,k-Anonymity')
     
-    clean_name = dataset_name.replace('_', ' ').replace('naive anonymized', '').strip()
-    clean_name = clean_name.replace('ca-', '').replace('email', '').strip()
-    
-    plt.suptitle(f'{clean_name.title()}', 
-                 fontsize=16, fontweight='bold', y=0.995)
     plt.tight_layout()
+    fig.legend(handles, labels, loc='upper center', ncol=6, fontsize=13, 
+               frameon=False, bbox_to_anchor=(0.5, -0.02))
+    plt.subplots_adjust(bottom=0.15)
     
     output_path = output_dir / f'{dataset_name}_anonymity_results.png'
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
-    print(f"  Saved: {output_path.name}")
+    plt.savefig(output_path, dpi=300, bbox_inches='tight', facecolor='white')
+    print(f"  saved: {output_path.name}")
+    plt.close()
+
+
+def plot_utility_results(dataset_name, dataset_data, output_dir):
+    baseline_clustering = None
+    baseline_lcc = None
+    for method in METHODS:
+        if method in dataset_data and 'vrq' in dataset_data[method]:
+            df = dataset_data[method]['vrq']
+            if len(df) > 0:
+                if 'original_clustering' in df.columns and df.iloc[0]['original_clustering'] > 0:
+                    baseline_clustering = df.iloc[0]['original_clustering']
+                    baseline_lcc = df.iloc[0]['original_lcc']
+                    break
+                else:
+                    df_sorted = df.sort_values('budget_fraction')
+                    baseline_clustering = df_sorted.iloc[0]['clustering_coeff']
+                    baseline_lcc = df_sorted.iloc[0]['lcc_fraction']
+                    break
     
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    
+    initial_kanon_frac = None
+    for method in METHODS:
+        for measure in ['vrq', 'dk']:
+            if method in dataset_data and measure in dataset_data[method]:
+                df = calculate_metrics(dataset_data[method][measure])
+                df = df.sort_values('budget_fraction')
+                if len(df) > 0:
+                    initial_kanon_frac = 100 - (df.iloc[0]['initial_unique'] / df.iloc[0]['total_nodes']) * 100
+                    break
+        if initial_kanon_frac is not None:
+            break
+    
+    ax = axes[0]
+    ax.axhline(y=100, color='#27ae60', linestyle='-', alpha=0.7, linewidth=1.5)
+    
+    for method in METHODS:
+        for measure in ['vrq', 'dk']:
+            if method not in dataset_data or measure not in dataset_data[method]:
+                continue
+            df = calculate_metrics(dataset_data[method][measure])
+            df = df.sort_values('budget_fraction')
+            if len(df) > 0 and baseline_clustering:
+                kanon_pct = 100 - df['unique_node_fraction'].values * 100
+                utility_retained = (df['clustering_coeff'] / baseline_clustering) * 100
+                ax.plot(kanon_pct, utility_retained,
+                       linewidth=2, linestyle=MEASURE_LINESTYLES[measure],
+                       color=COLORS[method], alpha=0.9)
+    
+    if initial_kanon_frac is not None:
+        ax.scatter([initial_kanon_frac], [100], marker='*', s=150, color='#1a1a1a', zorder=5)
+    ax.set_xlabel('2-Anonymous Nodes (%)', fontsize=12, fontweight='semibold', color='#333')
+    ax.set_ylabel('Clustering Retention (%)', fontsize=12, fontweight='semibold', color='#333')
+    ax.tick_params(axis='both', labelsize=10, colors='#333')
+    ax.set_ylim(bottom=0)
+    
+    ax = axes[1]
+    ax.axhline(y=100, color='#27ae60', linestyle='-', alpha=0.7, linewidth=1.5)
+    
+    for method in METHODS:
+        for measure in ['vrq', 'dk']:
+            if method not in dataset_data or measure not in dataset_data[method]:
+                continue
+            df = calculate_metrics(dataset_data[method][measure])
+            df = df.sort_values('budget_fraction')
+            if len(df) > 0 and baseline_lcc:
+                kanon_pct = 100 - df['unique_node_fraction'].values * 100
+                utility_retained = (df['lcc_fraction'] / baseline_lcc) * 100
+                ax.plot(kanon_pct, utility_retained,
+                       linewidth=2, linestyle=MEASURE_LINESTYLES[measure],
+                       color=COLORS[method], alpha=0.9)
+    
+    if initial_kanon_frac is not None:
+        ax.scatter([initial_kanon_frac], [100], marker='*', s=150, color='#1a1a1a', zorder=5)
+    ax.set_xlabel('2-Anonymous Nodes (%)', fontsize=12, fontweight='semibold', color='#333')
+    ax.set_ylabel('LCC Fraction Retained (%)', fontsize=12, fontweight='semibold', color='#333')
+    ax.tick_params(axis='both', labelsize=10, colors='#333')
+    ax.set_ylim(bottom=0)
+    
+    handles, labels = [], []
+    for method in METHODS:
+        if method in dataset_data:
+            handles.append(plt.Line2D([0], [0], color=COLORS[method], linewidth=2.5))
+            labels.append(METHOD_LABELS[method])
+    
+    handles.append(plt.Line2D([0], [0], color='#666', linewidth=2, linestyle='-'))
+    labels.append('VRQ')
+    handles.append(plt.Line2D([0], [0], color='#666', linewidth=2, linestyle='--'))
+    labels.append('d,k-Anonymity')
+    handles.append(plt.Line2D([0], [0], marker='*', color='w', markerfacecolor='#1a1a1a', markersize=12))
+    labels.append('Original')
+    
+    plt.tight_layout()
+    fig.legend(handles, labels, loc='upper center', ncol=7, fontsize=13, 
+               frameon=False, bbox_to_anchor=(0.5, -0.02))
+    plt.subplots_adjust(bottom=0.15)
+    
+    output_path = output_dir / f'{dataset_name}_utility_results.png'
+    plt.savefig(output_path, dpi=300, bbox_inches='tight', facecolor='white')
+    print(f"  saved: {output_path.name}")
     plt.close()
 
 
@@ -136,14 +241,14 @@ def main():
         results_dir = Path("results_all")
     
     if not results_dir.exists():
-        print(f"Error: Results directory not found: {results_dir}")
-        print("Usage: python plot_results.py [results_directory]")
+        print(f"error: results directory not found: {results_dir}")
+        print("usage: python plot_results.py [results_directory]")
         return
     
     all_data = load_all_results(results_dir)
     
     if not all_data:
-        print("Error: No data found")
+        print("error: no data found")
         return
     
     for dataset_name in all_data.keys():
@@ -151,6 +256,7 @@ def main():
     
     for dataset_name, dataset_data in all_data.items():
         plot_dataset_results(dataset_name, dataset_data, results_dir)
+        plot_utility_results(dataset_name, dataset_data, results_dir)
 
 
 if __name__ == "__main__":

@@ -2,9 +2,10 @@ import networkx as nx
 
 
 class AdamicAdarScore:
-    # higher score = more likely the edge should exist
+    # adamic-adar index for link prediction
     
     def score(self, G, u, v):
+        
         try:
             result = nx.adamic_adar_index(G, [(u, v)])
             unode, vnode, score = next(result)

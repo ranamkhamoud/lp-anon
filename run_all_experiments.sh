@@ -1,14 +1,10 @@
-# For testing and experiment reasons
-# BUDGETS="0.05 0.10 0.15 0.20 0.25 0.30 0.35 0.40 0.45 0.50 0.55 0.60 0.65 0.70 0.75 0.80 0.85 0.90 0.95 1.00"
-# BUDGETS="0.00 0.01 0.02 0.03 0.04 0.05 0.06 0.07 0.08 0.09 0.10"
-BUDGETS="0.05 0.10 0.15 0.20 0.25 0.30 0.35 0.40 0.45 0.50"
+BUDGETS="0 0.05 0.10 0.15 0.20 0.25 0.30 0.35 0.40 0.45 0.50 0.55 0.60 0.65 0.70 0.75 0.80 0.85 0.90 0.95 1.00"
 METHODS=("deletion" "addition" "random" "targeted")
-MEASURES=("vrq" "dk")
 LP_METHOD="aa"  
 K=2
 D=1
 DATASETS_DIR="datasets"
-OUTPUT_DIR="results_all"
+OUTPUT_DIR="results"
 
 mkdir -p "$OUTPUT_DIR"
 
@@ -19,7 +15,7 @@ fi
 echo "Configuration:"
 echo "  Budgets: $BUDGETS"
 echo "  Methods: ${METHODS[@]}"
-echo "  Measures: ${MEASURES[@]}"
+echo "  Measures: VRQ + DK (computed together)"
 echo "  LP Method: $LP_METHOD (Adamic-Adar)"
 echo "  k: $K, d: $D"
 echo "  Datasets Dir: $DATASETS_DIR"
@@ -42,8 +38,8 @@ for dataset in "${DATASETS[@]}"; do
 done
 echo ""
 
-TOTAL=$((${#DATASETS[@]} * ${#METHODS[@]} * ${#MEASURES[@]}))
-echo "Total experiments to run: $TOTAL"
+TOTAL=$((${#DATASETS[@]} * ${#METHODS[@]}))
+echo "Total experiments to run: $TOTAL (each computes both VRQ and DK)"
 echo ""
 echo "=========================================="
 echo ""
@@ -63,9 +59,7 @@ get_file_params() {
         delimiter=""  
     fi
     
-    if [[ "$filename" == *"email"* || "$filename" == *"enron"* || "$filename" == *"lastfm"* ]]; then
-        nodetype="str"
-    fi
+    nodetype="int"
     
     echo "$delimiter|$nodetype"
 }
@@ -94,26 +88,23 @@ for dataset in "${DATASETS[@]}"; do
     fi
     
     for method in "${METHODS[@]}"; do
-        for measure in "${MEASURES[@]}"; do
-            COMPLETED=$((COMPLETED + 1))
-            
-            method_display=$(echo "$method" | sed 's/./\U&/')
-            echo "[$COMPLETED/$TOTAL] $method_display - $measure - $LP_METHOD - $dataset_name"
-            
-            python main.py \
-                --method "$method" \
-                --measure "$measure" \
-                --budget $BUDGETS \
-                --lp-method "$LP_METHOD" \
-                --dataset "$dataset" \
-                $delimiter_arg \
-                --nodetype "$nodetype" \
-                --k $K \
-                --d $D \
-                --output-dir "$OUTPUT_DIR"
-            
-            echo ""
-        done
+        COMPLETED=$((COMPLETED + 1))
+        
+        method_display="$method"
+        echo "[$COMPLETED/$TOTAL] $method_display - VRQ+DK - $LP_METHOD - $dataset_name"
+        
+        python main.py \
+            --method "$method" \
+            --budget $BUDGETS \
+            --lp-method "$LP_METHOD" \
+            --dataset "$dataset" \
+            $delimiter_arg \
+            --nodetype "$nodetype" \
+            --k $K \
+            --d $D \
+            --output-dir "$OUTPUT_DIR"
+        
+        echo ""
     done
 done
 
