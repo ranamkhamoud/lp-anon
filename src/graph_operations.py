@@ -122,7 +122,7 @@ def targeted(G, anonymizer, budget, scorer=None, save_path=None, del_ratio=0.5):
     edges_added = []
     edges_deleted = []
     
-    # split budget between deletion and addition
+    # split budget between deletion and addition (50 - 50)
     del_budget = int(budget * del_ratio)
     add_budget = budget - del_budget
     

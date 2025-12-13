@@ -42,10 +42,3 @@ Thumbs.db
 .ipynb_checkpoints/
 *.ipynb
 
-# Data (optional - uncomment if you don't want to track datasets)
-# datasets/*.edgelist
-# datasets/*.txt
-
-enron results/
-hepth results/
-results_all/

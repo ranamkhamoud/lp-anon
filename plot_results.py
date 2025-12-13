@@ -111,21 +111,31 @@ def plot_dataset_results(dataset_name, dataset_data, output_dir):
     ax.set_yticks(yticks)
     ax.set_yticklabels(yticklabels)
     
-    handles, labels = [], []
+    # create organized legend with two sections
+    method_handles, method_labels = [], []
     for method in METHODS:
         if method in dataset_data:
-            handles.append(plt.Line2D([0], [0], color=COLORS[method], linewidth=2.5))
-            labels.append(METHOD_LABELS[method])
+            method_handles.append(plt.Line2D([0], [0], color=COLORS[method], linewidth=3))
+            method_labels.append(METHOD_LABELS[method])
     
-    handles.append(plt.Line2D([0], [0], color='#666', linewidth=2, linestyle='-'))
-    labels.append('VRQ')
-    handles.append(plt.Line2D([0], [0], color='#666', linewidth=2, linestyle='--'))
-    labels.append('d,k-Anonymity')
+    style_handles = [
+        plt.Line2D([0], [0], color='#555', linewidth=2.5, linestyle='-'),
+        plt.Line2D([0], [0], color='#555', linewidth=2.5, linestyle='--')
+    ]
+    style_labels = ['VRQ', 'd,k-Anonymity']
     
     plt.tight_layout()
-    fig.legend(handles, labels, loc='upper center', ncol=6, fontsize=13, 
-               frameon=False, bbox_to_anchor=(0.5, -0.02))
-    plt.subplots_adjust(bottom=0.15)
+    
+    # methods legend (top row)
+    leg1 = fig.legend(method_handles, method_labels, loc='upper center', ncol=4, fontsize=11,
+                      frameon=False, bbox_to_anchor=(0.5, 0.02))
+    
+    # style legend (bottom row)
+    leg2 = fig.legend(style_handles, style_labels, loc='upper center', ncol=2, fontsize=11,
+                      frameon=False, bbox_to_anchor=(0.5, -0.04))
+    
+    fig.add_artist(leg1)
+    plt.subplots_adjust(bottom=0.18)
     
     output_path = output_dir / f'{dataset_name}_anonymity_results.png'
     plt.savefig(output_path, dpi=300, bbox_inches='tight', facecolor='white')
@@ -152,20 +162,9 @@ def plot_utility_results(dataset_name, dataset_data, output_dir):
     
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
     
-    initial_kanon_frac = None
-    for method in METHODS:
-        for measure in ['vrq', 'dk']:
-            if method in dataset_data and measure in dataset_data[method]:
-                df = calculate_metrics(dataset_data[method][measure])
-                df = df.sort_values('budget_fraction')
-                if len(df) > 0:
-                    initial_kanon_frac = 100 - (df.iloc[0]['initial_unique'] / df.iloc[0]['total_nodes']) * 100
-                    break
-        if initial_kanon_frac is not None:
-            break
-    
     ax = axes[0]
     ax.axhline(y=100, color='#27ae60', linestyle='-', alpha=0.7, linewidth=1.5)
+    ax.axvline(x=0, color='#888', linestyle='--', alpha=0.5, linewidth=1)
     
     for method in METHODS:
         for measure in ['vrq', 'dk']:
@@ -174,21 +173,26 @@ def plot_utility_results(dataset_name, dataset_data, output_dir):
             df = calculate_metrics(dataset_data[method][measure])
             df = df.sort_values('budget_fraction')
             if len(df) > 0 and baseline_clustering:
-                kanon_pct = 100 - df['unique_node_fraction'].values * 100
+                # anonymity change = reduction in unique nodes (positive = better, negative = worse)
+                initial_unique = df.iloc[0]['initial_unique']
+                if initial_unique > 0:
+                    anonymity_change = (initial_unique - df['final_unique'].values) / initial_unique * 100
+                else:
+                    anonymity_change = df['budget_fraction'].values * 0
                 utility_retained = (df['clustering_coeff'] / baseline_clustering) * 100
-                ax.plot(kanon_pct, utility_retained,
+                ax.plot(anonymity_change, utility_retained,
                        linewidth=2, linestyle=MEASURE_LINESTYLES[measure],
                        color=COLORS[method], alpha=0.9)
     
-    if initial_kanon_frac is not None:
-        ax.scatter([initial_kanon_frac], [100], marker='*', s=150, color='#1a1a1a', zorder=5)
-    ax.set_xlabel('2-Anonymous Nodes (%)', fontsize=12, fontweight='semibold', color='#333')
+    ax.scatter([0], [100], marker='*', s=150, color='#1a1a1a', zorder=5)
+    ax.set_xlabel('Anonymity Change (%)', fontsize=12, fontweight='semibold', color='#333')
     ax.set_ylabel('Clustering Retention (%)', fontsize=12, fontweight='semibold', color='#333')
     ax.tick_params(axis='both', labelsize=10, colors='#333')
     ax.set_ylim(bottom=0)
     
     ax = axes[1]
     ax.axhline(y=100, color='#27ae60', linestyle='-', alpha=0.7, linewidth=1.5)
+    ax.axvline(x=0, color='#888', linestyle='--', alpha=0.5, linewidth=1)
     
     for method in METHODS:
         for measure in ['vrq', 'dk']:
@@ -197,36 +201,49 @@ def plot_utility_results(dataset_name, dataset_data, output_dir):
             df = calculate_metrics(dataset_data[method][measure])
             df = df.sort_values('budget_fraction')
             if len(df) > 0 and baseline_lcc:
-                kanon_pct = 100 - df['unique_node_fraction'].values * 100
+                # anonymity change = reduction in unique nodes (positive = better, negative = worse)
+                initial_unique = df.iloc[0]['initial_unique']
+                if initial_unique > 0:
+                    anonymity_change = (initial_unique - df['final_unique'].values) / initial_unique * 100
+                else:
+                    anonymity_change = df['budget_fraction'].values * 0
                 utility_retained = (df['lcc_fraction'] / baseline_lcc) * 100
-                ax.plot(kanon_pct, utility_retained,
+                ax.plot(anonymity_change, utility_retained,
                        linewidth=2, linestyle=MEASURE_LINESTYLES[measure],
                        color=COLORS[method], alpha=0.9)
     
-    if initial_kanon_frac is not None:
-        ax.scatter([initial_kanon_frac], [100], marker='*', s=150, color='#1a1a1a', zorder=5)
-    ax.set_xlabel('2-Anonymous Nodes (%)', fontsize=12, fontweight='semibold', color='#333')
+    ax.scatter([0], [100], marker='*', s=150, color='#1a1a1a', zorder=5)
+    ax.set_xlabel('Anonymity Change (%)', fontsize=12, fontweight='semibold', color='#333')
     ax.set_ylabel('LCC Fraction Retained (%)', fontsize=12, fontweight='semibold', color='#333')
     ax.tick_params(axis='both', labelsize=10, colors='#333')
     ax.set_ylim(bottom=0)
     
-    handles, labels = [], []
+    # create organized legend with two sections
+    method_handles, method_labels = [], []
     for method in METHODS:
         if method in dataset_data:
-            handles.append(plt.Line2D([0], [0], color=COLORS[method], linewidth=2.5))
-            labels.append(METHOD_LABELS[method])
+            method_handles.append(plt.Line2D([0], [0], color=COLORS[method], linewidth=3))
+            method_labels.append(METHOD_LABELS[method])
     
-    handles.append(plt.Line2D([0], [0], color='#666', linewidth=2, linestyle='-'))
-    labels.append('VRQ')
-    handles.append(plt.Line2D([0], [0], color='#666', linewidth=2, linestyle='--'))
-    labels.append('d,k-Anonymity')
-    handles.append(plt.Line2D([0], [0], marker='*', color='w', markerfacecolor='#1a1a1a', markersize=12))
-    labels.append('Original')
+    style_handles = [
+        plt.Line2D([0], [0], color='#555', linewidth=2.5, linestyle='-'),
+        plt.Line2D([0], [0], color='#555', linewidth=2.5, linestyle='--'),
+        plt.Line2D([0], [0], marker='*', color='w', markerfacecolor='#1a1a1a', markersize=14, linestyle='None')
+    ]
+    style_labels = ['VRQ', 'd,k-Anonymity', 'Original']
     
     plt.tight_layout()
-    fig.legend(handles, labels, loc='upper center', ncol=7, fontsize=13, 
-               frameon=False, bbox_to_anchor=(0.5, -0.02))
-    plt.subplots_adjust(bottom=0.15)
+    
+    # methods legend (top row)
+    leg1 = fig.legend(method_handles, method_labels, loc='upper center', ncol=4, fontsize=11,
+                      frameon=False, bbox_to_anchor=(0.5, 0.02))
+    
+    # style legend (bottom row)  
+    leg2 = fig.legend(style_handles, style_labels, loc='upper center', ncol=3, fontsize=11,
+                      frameon=False, bbox_to_anchor=(0.5, -0.04))
+    
+    fig.add_artist(leg1)
+    plt.subplots_adjust(bottom=0.18)
     
     output_path = output_dir / f'{dataset_name}_utility_results.png'
     plt.savefig(output_path, dpi=300, bbox_inches='tight', facecolor='white')
