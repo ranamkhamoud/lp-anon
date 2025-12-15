@@ -4,6 +4,14 @@ A framework for anonymizing social network graphs using link prediction-driven p
 
 ## Installation
 
+### Using [uv](https://docs.astral.sh/uv/getting-started/installation/) (recommended)
+
+```bash
+uv sync
+```
+
+### Using pip
+
 1. Create and activate a virtual environment:
 ```bash
 python3 -m venv venv
