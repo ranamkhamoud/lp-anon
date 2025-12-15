@@ -67,7 +67,7 @@ def are_equivalent(G, v1, v2, d=1):
 
 
 def dk_anonymity(G, d=1, k=2):
-    # computes d,k-anonymity levels for all nodes
+    # computes d-k-anonymity levels for all nodes
     # returns dict mapping each node to its equivalence class size
     
     node_certs = {}

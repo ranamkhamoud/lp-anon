@@ -110,7 +110,7 @@ done
 
 echo ""
 echo "=========================================="
-echo "DONE YAY"
+echo "DONE"
 echo "=========================================="
 echo ""
 echo "Results saved to: $OUTPUT_DIR/"
@@ -133,5 +133,5 @@ fi
 
 echo ""
 echo "=========================================="
-echo "DONE AAAAAA!"
+echo "DONE"
 echo "=========================================="
